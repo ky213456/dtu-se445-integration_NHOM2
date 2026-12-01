@@ -12,6 +12,17 @@ const DLX = 'retail.dlx';
 const MAX_RETRY = 3;
 
 let channel = null;
+const processedEvents = new Set();
+
+function isEventProcessed(queueName, eventId) {
+  if (!eventId) return false;
+  return processedEvents.has(`${queueName}:${eventId}`);
+}
+
+function markEventProcessed(queueName, eventId) {
+  if (!eventId) return;
+  processedEvents.add(`${queueName}:${eventId}`);
+}
 
 /** Ket noi RabbitMQ, tu thu lai neu broker chua san sang */
 async function connect(retries = 10) {
@@ -95,11 +106,15 @@ async function consume(queueName, routingKey, handler) {
       return channel.nack(msg, false, false);
     }
 
-    // TODO Scenario 3: kiem tra eventId da xu ly chua truoc khi chay handler
-    // if (daXuLy(event.eventId)) return channel.ack(msg);
+    // Scenario 3: kiem tra eventId da xu ly chua truoc khi chay handler
+    if (isEventProcessed(queueName, event.eventId)) {
+      console.log(`[${queueName}] bo qua su kien trung lap eventId=${event.eventId}`);
+      return channel.ack(msg);
+    }
 
     try {
       await handler(event.data, event);
+      markEventProcessed(queueName, event.eventId);
       channel.ack(msg);
       console.log(`[${queueName}] xu ly xong eventId=${event.eventId}`);
     } catch (err) {
@@ -133,4 +148,13 @@ async function queueDepth(queueName) {
   }
 }
 
-module.exports = { connect, publish, consume, queueDepth, EXCHANGE, DLX };
+module.exports = {
+  connect,
+  publish,
+  consume,
+  queueDepth,
+  isEventProcessed,
+  markEventProcessed,
+  EXCHANGE,
+  DLX
+};

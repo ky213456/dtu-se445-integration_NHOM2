@@ -15,6 +15,7 @@ const messaging = require('./messaging');
 const orders = require('./process-api/orders');
 const consumers = require('./process-api/consumers');
 const experience = require('./experience-api');
+const { mapLegacyPosData } = require('./process-api/ai-mapping');
 
 const app = express();
 app.use(express.json());
@@ -67,7 +68,7 @@ app.get('/api/v1/products/:sku/stock', async (req, res) => {
 // ------------------------------------------------------------
 app.post('/api/v1/orders', async (req, res) => {
   try {
-    const { customerId, items } = req.body;
+    const { customerId, items, address } = req.body;
     if (!customerId || !Array.isArray(items) || items.length === 0) {
       return sendError(res, {
         code: 'VALIDATION_ERROR',
@@ -79,6 +80,7 @@ app.post('/api/v1/orders', async (req, res) => {
     const order = await orders.createOrder({
       customerId,
       items,
+      address,
       idempotencyKey: req.headers['idempotency-key'],
       correlationId: req.correlationId
     });
@@ -100,10 +102,15 @@ app.get('/api/v1/orders/:orderId', (req, res) => {
 // ------------------------------------------------------------
 //  SCENARIO 5 - AI anh xa du lieu POS cu
 //  POST /api/v1/ai/mapping
-//  TODO: goi Ollama hoac OpenAI, kiem tra ket qua truoc khi tra ve
 // ------------------------------------------------------------
 app.post('/api/v1/ai/mapping', async (req, res) => {
-  sendError(res, { code: 'NOT_IMPLEMENTED', message: 'Chua cai dat - xem Scenario 5', status: 501 }, req.correlationId);
+  try {
+    const rawInput = req.body?.rawData !== undefined ? req.body.rawData : req.body;
+    const result = await mapLegacyPosData(rawInput);
+    res.json(result);
+  } catch (err) {
+    sendError(res, err, req.correlationId);
+  }
 });
 
 // ------------------------------------------------------------

@@ -36,10 +36,15 @@ services:
           generator: uuid
           echo_downstream: true
 
+      # --- Scenario 2: xac thuc JWT ---
       - name: jwt
         config:
           claims_to_verify: ["exp"]
 
+# ============================================================
+#  Scenario 2 - Consumer JWT
+#  Tao token tai https://jwt.io  (HS256, payload co "iss": "ecommerce-web")
+# ============================================================
 consumers:
   - username: ecommerce-web
     jwt_secrets:

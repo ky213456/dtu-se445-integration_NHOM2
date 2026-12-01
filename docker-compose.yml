@@ -63,6 +63,10 @@ services:
       CRM_URL: http://mock-crm:3003
       PAYMENT_URL: http://mock-payment:3004
       HTTP_TIMEOUT_MS: 3000
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.2}
     depends_on:
       rabbitmq:
         condition: service_healthy

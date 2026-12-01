@@ -29,21 +29,62 @@ async function checkStock(sku) {
  *
  * TODO: hoan thien ham nay - day la Scenario 1
  */
-async function createOrder({ customerId, items, idempotencyKey, correlationId }) {
-
+async function createOrder({ customerId, items, address, idempotencyKey, correlationId }) {
   // --- Buoc 1: chong trung (Scenario 3) ---
-  // TODO: neu idempotencyKey da ton tai -> tra ve don cu, khong tao moi
+  if (idempotencyKey && idempotencyKeys.has(idempotencyKey)) {
+    const existingId = idempotencyKeys.get(idempotencyKey);
+    const existingOrder = orders.get(existingId);
+    if (existingOrder) return existingOrder;
+  }
+
+  // Chuan hoa danh sach items (ho tro ca 'quantity' va 'qty')
+  const normalizedItems = items.map((item) => {
+    const qty = Number(item.quantity ?? item.qty);
+    if (!item.sku || !Number.isInteger(qty) || qty <= 0) {
+      throw new systemApi.SystemApiError(
+        'VALIDATION_ERROR',
+        'Moi item can co sku hop le va so luong nguyen duong',
+        400,
+        { item }
+      );
+    }
+    return { sku: item.sku, qty };
+  });
 
   // --- Buoc 2: kiem ton kho dong bo ---
-  // TODO: voi moi item, goi systemApi.getStock() va so sanh so luong
-  //       khong du -> nem loi INSUFFICIENT_STOCK (409)
+  for (const item of normalizedItems) {
+    const stock = await systemApi.getStock(item.sku);
+    if (stock.availableStock < item.qty) {
+      throw new systemApi.SystemApiError(
+        'INSUFFICIENT_STOCK',
+        `Khong du ton kho cho san pham ${item.sku} (con ${stock.availableStock}, yeu cau ${item.qty})`,
+        409,
+        { sku: item.sku, availableStock: stock.availableStock, requested: item.qty }
+      );
+    }
+  }
 
-  // --- Buoc 3: luu don voi trang thai PROCESSING ---
+  // --- Buoc 3: giu hang va luu don voi trang thai PROCESSING ---
   const orderId = 'ORD-' + crypto.randomBytes(4).toString('hex').toUpperCase();
+  const reservations = [];
+  try {
+    for (const item of normalizedItems) {
+      const rsv = await systemApi.reserveStock(item.sku, item.qty, orderId);
+      reservations.push(rsv);
+    }
+  } catch (err) {
+    // Hoan tac cac ma giu hang da tao neu mot item sau bi loi
+    await Promise.allSettled(reservations.map((r) => systemApi.releaseStock(r.reservationId)));
+    throw err;
+  }
+
+  const shippingAddress = address || '123 Nguyen Van Linh, Da Nang';
   const order = {
     orderId,
     customerId,
-    items,
+    items: normalizedItems,
+    address: shippingAddress,
+    reservations,
     status: 'PROCESSING',
     createdAt: new Date().toISOString()
   };
@@ -54,8 +95,8 @@ async function createOrder({ customerId, items, idempotencyKey, correlationId })
   await messaging.publish('order.created', {
     orderId,
     customerId,
-    items,
-    address: '123 Nguyen Van Linh, Da Nang'   // TODO: lay tu request
+    items: normalizedItems,
+    address: shippingAddress
   }, correlationId);
 
   return order;

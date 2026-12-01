@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ABC Retail — Bảng giám sát tích hợp</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 <style>
 :root{
   --paper:#F2F4F1;--panel:#fff;--ink:#16211C;--soft:#4A5A52;--rule:#C9D2CC;
@@ -26,7 +27,7 @@ h2{font-size:15px;margin:26px 0 10px;letter-spacing:-.01em}
 .dot{width:9px;height:9px;border-radius:50%;display:inline-block;flex:none}
 .up{background:var(--pine)} .down{background:var(--brick)} .unk{background:#B8C4BC}
 .v.up-t{color:var(--pine)} .v.down-t{color:var(--brick)}
-.btns{display:flex;gap:8px;flex-wrap:wrap}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
 button{font:inherit;font-size:14px;font-weight:500;padding:9px 16px;border:1px solid var(--pine);
        background:var(--pine);color:#fff;border-radius:4px;cursor:pointer}
 button:hover{background:#17493A}
@@ -35,8 +36,9 @@ button.alt:hover{background:var(--pine-lite)}
 button:disabled{opacity:.5;cursor:wait}
 pre{background:var(--term);color:#D6E4DC;font-family:var(--mono);font-size:12.5px;line-height:1.6;
     padding:13px 15px;border-radius:5px;overflow-x:auto;margin:10px 0 0;white-space:pre-wrap;min-height:70px}
-.note{background:var(--amber-lite);border-left:3px solid var(--amber);padding:10px 13px;
-      border-radius:0 4px 4px 0;font-size:13.5px;margin:14px 0}
+textarea{width:100%;min-height:100px;font-family:var(--mono);font-size:12.5px;padding:10px 12px;
+         border:1px solid var(--rule);border-radius:5px;background:#fff;color:var(--ink);resize:vertical}
+.chart-box{background:var(--panel);border:1px solid var(--rule);border-radius:5px;padding:14px;margin-top:10px;max-height:240px}
 footer{color:var(--soft);font-size:12.5px;margin:30px 0 40px}
 </style>
 </head>
@@ -65,16 +67,62 @@ footer{color:var(--soft);font-size:12.5px;margin:30px 0 40px}
   </div>
   <pre id="out">Bấm một nút để chạy kịch bản.</pre>
 
-  <div class="note">
-    <strong>TODO của nhóm:</strong> thêm biểu đồ mã trạng thái bằng Chart.js, ô hiển thị nội dung
-    tin nhắn trong hàng đợi lỗi, và ô chuyển đổi dữ liệu bằng AI.
+  <h2>Thống kê mã trạng thái HTTP</h2>
+  <div class="chart-box">
+    <canvas id="statusChart" height="90"></canvas>
   </div>
+
+  <h2>Hàng đợi lỗi (orders.dlq)</h2>
+  <div class="btns">
+    <button id="btnDlq" class="alt">Xem tin nhắn trong orders.dlq</button>
+  </div>
+  <pre id="dlqOut">Bấm nút để kiểm tra nội dung tin nhắn lỗi trong RabbitMQ.</pre>
+
+  <h2>AI ánh xạ dữ liệu POS cũ</h2>
+  <div class="btns">
+    <button type="button" class="alt sample-btn" data-sample="0">Mẫu 1 (JSON)</button>
+    <button type="button" class="alt sample-btn" data-sample="1">Mẫu 2 (Giá chuỗi)</button>
+    <button type="button" class="alt sample-btn" data-sample="2">Mẫu 3 (Thiếu trường)</button>
+    <button type="button" class="alt sample-btn" data-sample="3">Mẫu 4 (Tiếng Anh)</button>
+    <button type="button" class="alt sample-btn" data-sample="4">Mẫu 5 (XML)</button>
+  </div>
+  <textarea id="aiInput">{"MA_SP":"SKU789","TEN_SP":"Giay sneaker trang","SOLUONG":"2","GIABAN":"1.250.000","NGAY_BAN":"15/09/2026"}</textarea>
+  <div class="btns" style="margin-top:8px">
+    <button id="btnAi">Chuyển đổi bằng AI</button>
+  </div>
+  <pre id="aiOut">Nhập dữ liệu POS cũ rồi bấm "Chuyển đổi bằng AI".</pre>
 
   <footer>Gateway <code>:8000</code> · RabbitMQ <code>:15672</code> · Dashboard <code>:3000</code></footer>
 </div>
 
 <script>
 const $ = s => document.querySelector(s);
+
+const statusCounts = { '2xx': 0, '401/403': 0, '409': 0, '429': 0, '5xx': 0 };
+const chart = typeof Chart !== 'undefined' ? new Chart($('#statusChart'), {
+  type: 'bar',
+  data: {
+    labels: Object.keys(statusCounts),
+    datasets: [{
+      label: 'Số request',
+      data: Object.values(statusCounts),
+      backgroundColor: ['#1F5E4A', '#A8730B', '#D97706', '#B3341F', '#6B7280']
+    }]
+  },
+  options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } }
+}) : null;
+
+function recordCode(code) {
+  if (code >= 200 && code < 300) statusCounts['2xx']++;
+  else if (code === 401 || code === 403) statusCounts['401/403']++;
+  else if (code === 409) statusCounts['409']++;
+  else if (code === 429) statusCounts['429']++;
+  else if (code >= 500 || code === 0) statusCounts['5xx']++;
+  if (chart) {
+    chart.data.datasets[0].data = Object.values(statusCounts);
+    chart.update();
+  }
+}
 
 function card(name, value, state){
   const cls = state === 'UP' ? 'up' : state === 'DOWN' ? 'down' : 'unk';
@@ -109,13 +157,58 @@ document.querySelectorAll('button[data-s]').forEach(b => {
     $('#out').textContent = 'Đang chạy...';
     try{
       const r = await fetch('/api/run/' + b.dataset.s, { method:'POST' });
-      $('#out').textContent = JSON.stringify(await r.json(), null, 2);
+      const data = await r.json();
+      if (Array.isArray(data.result?.codes)) {
+        data.result.codes.forEach(recordCode);
+      } else {
+        recordCode(data.status || r.status);
+      }
+      $('#out').textContent = JSON.stringify(data, null, 2);
     }catch(e){
       $('#out').textContent = 'Lỗi: ' + e.message;
     }
     all.forEach(x => x.disabled = false);
     refresh();
   });
+});
+
+$('#btnDlq').addEventListener('click', async () => {
+  $('#dlqOut').textContent = 'Đang tải...';
+  try {
+    const r = await fetch('/api/dlq');
+    $('#dlqOut').textContent = JSON.stringify(await r.json(), null, 2);
+  } catch (e) {
+    $('#dlqOut').textContent = 'Lỗi: ' + e.message;
+  }
+});
+
+const samples = [
+  '{"MA_SP":"SKU123","TEN_SP":"Ao thun co tron","SOLUONG":5,"GIABAN":150000,"NGAY_BAN":"15/09/2026"}',
+  '{"MA_SP":"SKU789","TEN_SP":"Giay sneaker trang","SOLUONG":"2","GIABAN":"1.250.000","NGAY_BAN":"15/09/2026"}',
+  '{"MaSP":"SKU321","So_Luong":1,"NGAY_BAN":"2026-09-15"}',
+  '{"item_code":"SKU456","qty":3,"price_vnd":890000,"sold_at":"2026-09-15T10:30:00+07:00"}',
+  '<GiaoDich><MaSP>SKU123</MaSP><SoLuong>4</SoLuong><GiaBan>150000</GiaBan></GiaoDich>'
+];
+document.querySelectorAll('.sample-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    $('#aiInput').value = samples[Number(btn.dataset.sample)];
+  });
+});
+
+$('#btnAi').addEventListener('click', async () => {
+  $('#aiOut').textContent = 'Đang gọi AI...';
+  let rawData = $('#aiInput').value.trim();
+  try { rawData = JSON.parse(rawData); } catch {}
+  try {
+    const r = await fetch('/api/ai/mapping', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ rawData })
+    });
+    $('#aiOut').textContent = JSON.stringify(await r.json(), null, 2);
+  } catch (e) {
+    $('#aiOut').textContent = 'Lỗi: ' + e.message;
+  }
 });
 
 refresh();
