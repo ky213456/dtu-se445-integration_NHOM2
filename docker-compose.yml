@@ -7,7 +7,6 @@
 # ============================================================
 
 services:
-
   # ---------- HA TANG ----------
 
   kong:
@@ -22,8 +21,8 @@ services:
     volumes:
       - ./kong:/kong:ro
     ports:
-      - "8000:8000"   # cong vao duy nhat tu ben ngoai
-      - "8001:8001"   # admin api, de kiem tra route
+      - "8000:8000" # cong vao duy nhat tu ben ngoai
+      - "8001:8001" # admin api, de kiem tra route
     healthcheck:
       test: ["CMD", "kong", "health"]
       interval: 10s
@@ -42,7 +41,7 @@ services:
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASS:-guest}
     ports:
       - "5672:5672"
-      - "15672:15672"  # giao dien quan tri, guest/guest
+      - "15672:15672" # giao dien quan tri, guest/guest
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 10s
@@ -63,6 +62,7 @@ services:
       CRM_URL: http://mock-crm:3003
       PAYMENT_URL: http://mock-payment:3004
       HTTP_TIMEOUT_MS: 3000
+      AI_TIMEOUT_MS: ${AI_TIMEOUT_MS:-60000}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
       OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
@@ -80,12 +80,15 @@ services:
   dashboard:
     build: ./dashboard
     container_name: dashboard
+    user: root
     environment:
       PORT: 3000
       GATEWAY_URL: http://kong:8000
       RABBITMQ_API: http://rabbitmq:15672/api
       RABBITMQ_USER: ${RABBITMQ_USER:-guest}
       RABBITMQ_PASS: ${RABBITMQ_PASS:-guest}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
     ports:
       - "3000:3000"
     depends_on:
@@ -121,7 +124,7 @@ services:
     environment:
       SERVICE: payment
       PORT: 3004
-      PAYMENT_ALWAYS_FAIL: "false"   # doi "true" de kiem thu luong that bai
+      PAYMENT_ALWAYS_FAIL: "false" # doi "true" de kiem thu luong that bai
     ports: ["3004:3004"]
     networks: [si-net]
 

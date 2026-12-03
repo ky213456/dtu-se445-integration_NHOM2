@@ -1,218 +1,610 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="vi">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ABC Retail — Bảng giám sát tích hợp</title>
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
-<style>
-:root{
-  --paper:#F2F4F1;--panel:#fff;--ink:#16211C;--soft:#4A5A52;--rule:#C9D2CC;
-  --pine:#1F5E4A;--pine-lite:#E4EFE9;--brick:#B3341F;--brick-lite:#F7E6E2;
-  --amber:#A8730B;--amber-lite:#F9EEDA;--term:#0F1A16;
-  --sans:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
-  --mono:ui-monospace,Consolas,monospace;
-}
-*{box-sizing:border-box}
-body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--sans);font-size:15px;line-height:1.5}
-header{background:var(--panel);border-bottom:1px solid var(--rule);padding:16px 0}
-.wrap{max-width:960px;margin:0 auto;padding:0 20px}
-h1{font-size:21px;margin:0;letter-spacing:-.01em}
-header p{margin:3px 0 0;color:var(--soft);font-size:13.5px}
-h2{font-size:15px;margin:26px 0 10px;letter-spacing:-.01em}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
-.card{background:var(--panel);border:1px solid var(--rule);border-radius:5px;padding:13px 15px}
-.card .n{font-size:11.5px;font-family:var(--mono);color:var(--soft);text-transform:uppercase;letter-spacing:.05em}
-.card .v{font-size:22px;font-weight:600;margin-top:4px;display:flex;align-items:center;gap:7px}
-.dot{width:9px;height:9px;border-radius:50%;display:inline-block;flex:none}
-.up{background:var(--pine)} .down{background:var(--brick)} .unk{background:#B8C4BC}
-.v.up-t{color:var(--pine)} .v.down-t{color:var(--brick)}
-.btns{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
-button{font:inherit;font-size:14px;font-weight:500;padding:9px 16px;border:1px solid var(--pine);
-       background:var(--pine);color:#fff;border-radius:4px;cursor:pointer}
-button:hover{background:#17493A}
-button.alt{background:none;color:var(--pine)}
-button.alt:hover{background:var(--pine-lite)}
-button:disabled{opacity:.5;cursor:wait}
-pre{background:var(--term);color:#D6E4DC;font-family:var(--mono);font-size:12.5px;line-height:1.6;
-    padding:13px 15px;border-radius:5px;overflow-x:auto;margin:10px 0 0;white-space:pre-wrap;min-height:70px}
-textarea{width:100%;min-height:100px;font-family:var(--mono);font-size:12.5px;padding:10px 12px;
-         border:1px solid var(--rule);border-radius:5px;background:#fff;color:var(--ink);resize:vertical}
-.chart-box{background:var(--panel);border:1px solid var(--rule);border-radius:5px;padding:14px;margin-top:10px;max-height:240px}
-footer{color:var(--soft);font-size:12.5px;margin:30px 0 40px}
-</style>
-</head>
-<body>
-
-<header><div class="wrap">
-  <h1>ABC Retail — Bảng giám sát tích hợp</h1>
-  <p>Trạng thái hệ thống và chạy thử kịch bản · tự cập nhật mỗi 5 giây</p>
-</div></header>
-
-<div class="wrap">
-
-  <h2>Trạng thái bốn hệ thống</h2>
-  <div class="grid" id="systems">
-    <div class="card"><div class="n">đang tải</div><div class="v">—</div></div>
-  </div>
-
-  <h2>Chỉ số</h2>
-  <div class="grid" id="metrics"></div>
-
-  <h2>Chạy thử kịch bản</h2>
-  <div class="btns">
-    <button data-s="stock">Tra tồn kho</button>
-    <button data-s="order">Đặt một đơn hàng</button>
-    <button data-s="ratelimit" class="alt">Bắn 30 request · kiểm tra 429</button>
-  </div>
-  <pre id="out">Bấm một nút để chạy kịch bản.</pre>
-
-  <h2>Thống kê mã trạng thái HTTP</h2>
-  <div class="chart-box">
-    <canvas id="statusChart" height="90"></canvas>
-  </div>
-
-  <h2>Hàng đợi lỗi (orders.dlq)</h2>
-  <div class="btns">
-    <button id="btnDlq" class="alt">Xem tin nhắn trong orders.dlq</button>
-  </div>
-  <pre id="dlqOut">Bấm nút để kiểm tra nội dung tin nhắn lỗi trong RabbitMQ.</pre>
-
-  <h2>AI ánh xạ dữ liệu POS cũ</h2>
-  <div class="btns">
-    <button type="button" class="alt sample-btn" data-sample="0">Mẫu 1 (JSON)</button>
-    <button type="button" class="alt sample-btn" data-sample="1">Mẫu 2 (Giá chuỗi)</button>
-    <button type="button" class="alt sample-btn" data-sample="2">Mẫu 3 (Thiếu trường)</button>
-    <button type="button" class="alt sample-btn" data-sample="3">Mẫu 4 (Tiếng Anh)</button>
-    <button type="button" class="alt sample-btn" data-sample="4">Mẫu 5 (XML)</button>
-  </div>
-  <textarea id="aiInput">{"MA_SP":"SKU789","TEN_SP":"Giay sneaker trang","SOLUONG":"2","GIABAN":"1.250.000","NGAY_BAN":"15/09/2026"}</textarea>
-  <div class="btns" style="margin-top:8px">
-    <button id="btnAi">Chuyển đổi bằng AI</button>
-  </div>
-  <pre id="aiOut">Nhập dữ liệu POS cũ rồi bấm "Chuyển đổi bằng AI".</pre>
-
-  <footer>Gateway <code>:8000</code> · RabbitMQ <code>:15672</code> · Dashboard <code>:3000</code></footer>
-</div>
-
-<script>
-const $ = s => document.querySelector(s);
-
-const statusCounts = { '2xx': 0, '401/403': 0, '409': 0, '429': 0, '5xx': 0 };
-const chart = typeof Chart !== 'undefined' ? new Chart($('#statusChart'), {
-  type: 'bar',
-  data: {
-    labels: Object.keys(statusCounts),
-    datasets: [{
-      label: 'Số request',
-      data: Object.values(statusCounts),
-      backgroundColor: ['#1F5E4A', '#A8730B', '#D97706', '#B3341F', '#6B7280']
-    }]
-  },
-  options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } }
-}) : null;
-
-function recordCode(code) {
-  if (code >= 200 && code < 300) statusCounts['2xx']++;
-  else if (code === 401 || code === 403) statusCounts['401/403']++;
-  else if (code === 409) statusCounts['409']++;
-  else if (code === 429) statusCounts['429']++;
-  else if (code >= 500 || code === 0) statusCounts['5xx']++;
-  if (chart) {
-    chart.data.datasets[0].data = Object.values(statusCounts);
-    chart.update();
-  }
-}
-
-function card(name, value, state){
-  const cls = state === 'UP' ? 'up' : state === 'DOWN' ? 'down' : 'unk';
-  const tcl = state === 'UP' ? 'up-t' : state === 'DOWN' ? 'down-t' : '';
-  return `<div class="card"><div class="n">${name}</div>
-          <div class="v ${tcl}"><span class="dot ${cls}"></span>${value}</div></div>`;
-}
-
-async function refresh(){
-  try{
-    const r = await fetch('/api/summary');
-    const d = await r.json();
-    if(d.error){ $('#systems').innerHTML = card('Integration Service','DOWN','DOWN'); return; }
-
-    $('#systems').innerHTML = Object.entries(d.legacySystems || {})
-      .map(([k,v]) => card(k.toUpperCase(), v, v)).join('');
-
-    const dlq = d.dlqDepth;
-    $('#metrics').innerHTML =
-      card('Tổng đơn hàng', d.orders?.total ?? 0, '') +
-      card('Đang xử lý', d.orders?.processing ?? 0, '') +
-      card('Hàng đợi lỗi', dlq ?? '—', dlq > 0 ? 'DOWN' : 'UP');
-  }catch(e){
-    $('#systems').innerHTML = card('Dashboard', 'mất kết nối', 'DOWN');
-  }
-}
-
-document.querySelectorAll('button[data-s]').forEach(b => {
-  b.addEventListener('click', async () => {
-    const all = document.querySelectorAll('button[data-s]');
-    all.forEach(x => x.disabled = true);
-    $('#out').textContent = 'Đang chạy...';
-    try{
-      const r = await fetch('/api/run/' + b.dataset.s, { method:'POST' });
-      const data = await r.json();
-      if (Array.isArray(data.result?.codes)) {
-        data.result.codes.forEach(recordCode);
-      } else {
-        recordCode(data.status || r.status);
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ABC Retail — Bảng giám sát tích hợp</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+    <style>
+      :root {
+        --paper: #f2f4f1;
+        --panel: #fff;
+        --ink: #16211c;
+        --soft: #4a5a52;
+        --rule: #c9d2cc;
+        --pine: #1f5e4a;
+        --pine-lite: #e4efe9;
+        --brick: #b3341f;
+        --brick-lite: #f7e6e2;
+        --amber: #a8730b;
+        --amber-lite: #f9eeda;
+        --term: #0f1a16;
+        --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        --mono: ui-monospace, Consolas, monospace;
       }
-      $('#out').textContent = JSON.stringify(data, null, 2);
-    }catch(e){
-      $('#out').textContent = 'Lỗi: ' + e.message;
-    }
-    all.forEach(x => x.disabled = false);
-    refresh();
-  });
-});
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--paper);
+        color: var(--ink);
+        font-family: var(--sans);
+        font-size: 15px;
+        line-height: 1.5;
+      }
+      header {
+        background: var(--panel);
+        border-bottom: 1px solid var(--rule);
+        padding: 16px 0;
+      }
+      .wrap {
+        max-width: 960px;
+        margin: 0 auto;
+        padding: 0 20px;
+      }
+      h1 {
+        font-size: 21px;
+        margin: 0;
+        letter-spacing: -0.01em;
+      }
+      header p {
+        margin: 3px 0 0;
+        color: var(--soft);
+        font-size: 13.5px;
+      }
+      h2 {
+        font-size: 15px;
+        margin: 26px 0 10px;
+        letter-spacing: -0.01em;
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      h2 span.hint {
+        font-weight: 400;
+        font-size: 12.5px;
+        color: var(--soft);
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+        gap: 10px;
+      }
+      .card {
+        background: var(--panel);
+        border: 1px solid var(--rule);
+        border-radius: 6px;
+        padding: 13px 15px;
+        transition: all 0.15s;
+      }
+      .card.sys-btn {
+        cursor: pointer;
+        user-select: none;
+      }
+      .card.sys-btn:hover {
+        border-color: var(--pine);
+        transform: translateY(-1px);
+      }
+      .card.is-down {
+        background: var(--brick-lite);
+        border-color: #e5b7af;
+      }
+      .card.is-down:hover {
+        border-color: var(--brick);
+      }
+      .card .n {
+        font-size: 11.5px;
+        font-family: var(--mono);
+        color: var(--soft);
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+      }
+      .card .v {
+        font-size: 22px;
+        font-weight: 600;
+        margin-top: 4px;
+        display: flex;
+        align-items: center;
+        gap: 7px;
+      }
+      .card .sub {
+        font-size: 12px;
+        color: var(--soft);
+        margin-top: 4px;
+      }
+      .card.is-down .sub {
+        color: var(--brick);
+      }
+      .dot {
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        display: inline-block;
+        flex: none;
+      }
+      .up {
+        background: var(--pine);
+      }
+      .down {
+        background: var(--brick);
+      }
+      .unk {
+        background: #b8c4bc;
+      }
+      .v.up-t {
+        color: var(--pine);
+      }
+      .v.down-t {
+        color: var(--brick);
+      }
+      .btns {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-bottom: 10px;
+      }
+      button {
+        font: inherit;
+        font-size: 14px;
+        font-weight: 500;
+        padding: 9px 16px;
+        border: 1px solid var(--pine);
+        background: var(--pine);
+        color: #fff;
+        border-radius: 4px;
+        cursor: pointer;
+      }
+      button:hover {
+        background: #17493a;
+      }
+      button.alt {
+        background: none;
+        color: var(--pine);
+      }
+      button.alt:hover {
+        background: var(--pine-lite);
+      }
+      button:disabled {
+        opacity: 0.5;
+        cursor: wait;
+      }
+      pre {
+        background: var(--term);
+        color: #d6e4dc;
+        font-family: var(--mono);
+        font-size: 12.5px;
+        line-height: 1.6;
+        padding: 13px 15px;
+        border-radius: 5px;
+        overflow-x: auto;
+        margin: 10px 0 0;
+        white-space: pre-wrap;
+        min-height: 70px;
+      }
+      textarea {
+        width: 100%;
+        min-height: 100px;
+        font-family: var(--mono);
+        font-size: 12.5px;
+        padding: 10px 12px;
+        border: 1px solid var(--rule);
+        border-radius: 5px;
+        background: #fff;
+        color: var(--ink);
+        resize: vertical;
+      }
+      .chart-box {
+        background: var(--panel);
+        border: 1px solid var(--rule);
+        border-radius: 5px;
+        padding: 14px;
+        margin-top: 10px;
+        max-height: 240px;
+      }
+      footer {
+        color: var(--soft);
+        font-size: 12.5px;
+        margin: 30px 0 40px;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="wrap">
+        <h1>ABC Retail — Bảng giám sát tích hợp</h1>
+        <p>Trạng thái hệ thống và chạy thử kịch bản · tự cập nhật mỗi 5 giây</p>
+      </div>
+    </header>
 
-$('#btnDlq').addEventListener('click', async () => {
-  $('#dlqOut').textContent = 'Đang tải...';
-  try {
-    const r = await fetch('/api/dlq');
-    $('#dlqOut').textContent = JSON.stringify(await r.json(), null, 2);
-  } catch (e) {
-    $('#dlqOut').textContent = 'Lỗi: ' + e.message;
-  }
-});
+    <div class="wrap">
+      <h2>
+        Trạng thái bốn hệ thống
+        <span class="hint">bấm vào một thẻ để tắt/bật hệ thống đó</span>
+      </h2>
+      <div class="grid" id="systems"></div>
 
-const samples = [
-  '{"MA_SP":"SKU123","TEN_SP":"Ao thun co tron","SOLUONG":5,"GIABAN":150000,"NGAY_BAN":"15/09/2026"}',
-  '{"MA_SP":"SKU789","TEN_SP":"Giay sneaker trang","SOLUONG":"2","GIABAN":"1.250.000","NGAY_BAN":"15/09/2026"}',
-  '{"MaSP":"SKU321","So_Luong":1,"NGAY_BAN":"2026-09-15"}',
-  '{"item_code":"SKU456","qty":3,"price_vnd":890000,"sold_at":"2026-09-15T10:30:00+07:00"}',
-  '<GiaoDich><MaSP>SKU123</MaSP><SoLuong>4</SoLuong><GiaBan>150000</GiaBan></GiaoDich>'
-];
-document.querySelectorAll('.sample-btn').forEach(btn => {
-  btn.addEventListener('click', () => {
-    $('#aiInput').value = samples[Number(btn.dataset.sample)];
-  });
-});
+      <h2>Chỉ số</h2>
+      <div class="grid" id="metrics"></div>
 
-$('#btnAi').addEventListener('click', async () => {
-  $('#aiOut').textContent = 'Đang gọi AI...';
-  let rawData = $('#aiInput').value.trim();
-  try { rawData = JSON.parse(rawData); } catch {}
-  try {
-    const r = await fetch('/api/ai/mapping', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ rawData })
-    });
-    $('#aiOut').textContent = JSON.stringify(await r.json(), null, 2);
-  } catch (e) {
-    $('#aiOut').textContent = 'Lỗi: ' + e.message;
-  }
-});
+      <h2>Chạy thử kịch bản</h2>
+      <div class="btns">
+        <button data-s="stock">Tra tồn kho</button>
+        <button data-s="order">Đặt một đơn hàng</button>
+        <button id="btnKb3Same" class="alt">
+          KB 3a · Trùng key (cùng đơn)
+        </button>
+        <button id="btnKb3Conflict" class="alt">
+          KB 3b · Trùng key (đổi đơn → 409)
+        </button>
+        <button data-s="jwt-401" class="alt">JWT sai chữ ký → 401</button>
+        <button data-s="jwt-200" class="alt">JWT hợp lệ → 200</button>
+        <button data-s="ratelimit" class="alt">
+          Bắn 30 request · kiểm tra 429
+        </button>
+        <button id="btnReset" class="alt">Đặt lại từ đầu</button>
+      </div>
+      <pre id="out">Bấm một nút để chạy kịch bản.</pre>
 
-refresh();
-setInterval(refresh, 5000);
-</script>
-</body>
+      <h2>Thống kê mã trạng thái HTTP</h2>
+      <div class="chart-box">
+        <canvas id="statusChart" height="90"></canvas>
+      </div>
+
+      <h2>Hàng đợi lỗi (orders.dlq)</h2>
+      <div class="btns">
+        <button id="btnDlq" class="alt">Xem tin nhắn trong orders.dlq</button>
+        <button id="btnDlqReplay" class="alt">Replay DLQ</button>
+      </div>
+      <pre id="dlqOut">
+Bấm nút để kiểm tra nội dung tin nhắn lỗi trong RabbitMQ.</pre
+      >
+
+      <h2>AI ánh xạ dữ liệu POS cũ</h2>
+      <div class="btns">
+        <button type="button" class="alt sample-btn" data-sample="0">
+          Mẫu 1 (JSON)
+        </button>
+        <button type="button" class="alt sample-btn" data-sample="1">
+          Mẫu 2 (Giá chuỗi)
+        </button>
+        <button type="button" class="alt sample-btn" data-sample="2">
+          Mẫu 3 (Thiếu trường)
+        </button>
+        <button type="button" class="alt sample-btn" data-sample="3">
+          Mẫu 4 (Tiếng Anh)
+        </button>
+        <button type="button" class="alt sample-btn" data-sample="4">
+          Mẫu 5 (XML)
+        </button>
+      </div>
+      <textarea id="aiInput">
+{"MA_SP":"SKU789","TEN_SP":"Giay sneaker trang","SOLUONG":"2","GIABAN":"1.250.000","NGAY_BAN":"15/09/2026"}</textarea
+      >
+      <div class="btns" style="margin-top: 8px">
+        <button id="btnAi">Chuyển đổi bằng AI</button>
+      </div>
+      <pre id="aiOut">Nhập dữ liệu POS cũ rồi bấm "Chuyển đổi bằng AI".</pre>
+
+      <footer>
+        Gateway <code>:8000</code> · RabbitMQ <code>:15672</code> · Dashboard
+        <code>:3000</code>
+      </footer>
+    </div>
+
+    <script>
+      const $ = (s) => document.querySelector(s);
+
+      const SYS_ORDER = ["wms", "tms", "crm", "payment"];
+      const SYS_LABELS = {
+        wms: "Kho hàng",
+        tms: "Vận chuyển",
+        crm: "Khách hàng",
+        payment: "Thanh toán",
+      };
+
+      let currentSystems = { wms: "UP", tms: "UP", crm: "UP", payment: "UP" };
+      let isToggling = false;
+
+      const statusCounts = { "2xx": 0, "401/403": 0, 409: 0, 429: 0, "5xx": 0 };
+      const chart =
+        typeof Chart !== "undefined"
+          ? new Chart($("#statusChart"), {
+              type: "bar",
+              data: {
+                labels: Object.keys(statusCounts),
+                datasets: [
+                  {
+                    label: "Số request",
+                    data: Object.values(statusCounts),
+                    backgroundColor: [
+                      "#1F5E4A",
+                      "#A8730B",
+                      "#D97706",
+                      "#B3341F",
+                      "#6B7280",
+                    ],
+                  },
+                ],
+              },
+              options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: { y: { beginAtZero: true, ticks: { precision: 0 } } },
+              },
+            })
+          : null;
+
+      function recordCode(code) {
+        if (code >= 200 && code < 300) statusCounts["2xx"]++;
+        else if (code === 401 || code === 403) statusCounts["401/403"]++;
+        else if (code === 409) statusCounts["409"]++;
+        else if (code === 429) statusCounts["429"]++;
+        else if (code >= 500 || code === 0) statusCounts["5xx"]++;
+        if (chart) {
+          chart.data.datasets[0].data = Object.values(statusCounts);
+          chart.update();
+        }
+      }
+
+      function sysCard(key, state) {
+        const isUp = state === "UP";
+        const cls = isUp ? "up" : "down";
+        const tcl = isUp ? "up-t" : "down-t";
+        const cardCls = isUp ? "card sys-btn" : "card sys-btn is-down";
+        const desc = SYS_LABELS[key] || key.toUpperCase();
+        const action = isUp ? "bấm để tắt" : "bấm để bật";
+        return `<div class="${cardCls}" data-sys="${key}" data-state="${state}" title="Bấm để ${isUp ? "tắt" : "bật"} ${key.toUpperCase()}">
+    <div class="n">${key.toUpperCase()}</div>
+    <div class="v ${tcl}"><span class="dot ${cls}"></span>${state}</div>
+    <div class="sub">${desc} · ${action}</div>
+  </div>`;
+      }
+
+      function metricCard(name, value, sub, state) {
+        const dot = state
+          ? `<span class="dot ${state === "UP" ? "up" : "down"}"></span>`
+          : "";
+        const tcl = state === "DOWN" ? "down-t" : "";
+        return `<div class="card">
+    <div class="n">${name}</div>
+    <div class="v ${tcl}">${dot}${value}</div>
+    <div class="sub">${sub}</div>
+  </div>`;
+      }
+
+      function renderSystems() {
+        $("#systems").innerHTML = SYS_ORDER.map((k) =>
+          sysCard(k, currentSystems[k] || "UP"),
+        ).join("");
+
+        document.querySelectorAll(".sys-btn").forEach((el) => {
+          el.addEventListener("click", () =>
+            toggleSystem(el.dataset.sys, el.dataset.state),
+          );
+        });
+      }
+
+      async function refresh() {
+        if (isToggling) return;
+        try {
+          const r = await fetch("/api/summary");
+          if (!r.ok) return;
+          const d = await r.json();
+          if (!d || d.error) return;
+
+          const incoming = d.legacySystems || {};
+          SYS_ORDER.forEach((k) => {
+            const val = incoming[k] || incoming[k.toUpperCase()];
+            if (val === "UP" || val === "DOWN") {
+              currentSystems[k] = val;
+            }
+          });
+          renderSystems();
+
+          const dlq = d.dlqDepth ?? 0;
+          const stock = d.sku123Stock ?? d.stock?.SKU123 ?? "—";
+          const points = d.cus001Points ?? d.points?.["CUS-001"] ?? "—";
+
+          $("#metrics").innerHTML =
+            metricCard(
+              "TỔNG ĐƠN HÀNG",
+              d.orders?.total ?? 0,
+              "đã đặt thành công",
+              "",
+            ) +
+            metricCard(
+              "ĐANG XỬ LÝ",
+              d.orders?.processing ?? 0,
+              "nằm trong hàng đợi",
+              "",
+            ) +
+            metricCard(
+              "HÀNG ĐỢI LỖI",
+              dlq,
+              "orders.dlq trên RabbitMQ",
+              dlq > 0 ? "DOWN" : "",
+            ) +
+            metricCard("TỒN SKU123", stock, "ban đầu là 42", "") +
+            metricCard("ĐIỂM CUS-001", points, "ban đầu là 1250", "");
+        } catch (_e) {}
+      }
+
+      async function toggleSystem(sys, currentState) {
+        if (isToggling) return;
+        isToggling = true;
+        const nextAction = currentState === "UP" ? "stop" : "start";
+        const nextState = nextAction === "stop" ? "DOWN" : "UP";
+
+        currentSystems[sys] = nextState;
+        renderSystems();
+        $("#out").textContent =
+          `Đang ${nextAction === "stop" ? "tắt" : "bật"} dịch vụ ${sys.toUpperCase()}...`;
+
+        try {
+          const r = await fetch(`/api/systems/${sys}/toggle`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: nextAction }),
+          });
+          const data = await r.json();
+          if (data.state === "UP" || data.state === "DOWN") {
+            currentSystems[sys] = data.state;
+            renderSystems();
+          }
+          $("#out").textContent = JSON.stringify(data, null, 2);
+        } catch (e) {
+          $("#out").textContent =
+            `Không thể chuyển trạng thái ${sys.toUpperCase()}: ` + e.message;
+        } finally {
+          isToggling = false;
+        }
+      }
+
+      const scenarioButtons = () =>
+        document.querySelectorAll(
+          "button[data-s], #btnKb3Same, #btnKb3Conflict, #btnReset",
+        );
+
+      async function runScenarioEndpoint(endpoint, loadingText, errorPrefix) {
+        const all = scenarioButtons();
+        all.forEach((x) => (x.disabled = true));
+        $("#out").textContent = loadingText;
+        try {
+          const r = await fetch(endpoint, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+          });
+          const data = await r.json();
+          if (Array.isArray(data.result?.codes)) {
+            data.result.codes.forEach(recordCode);
+          } else if (typeof data.result?.conflictStatus === "number") {
+            recordCode(data.result.conflictStatus);
+          } else {
+            recordCode(data.status || r.status);
+          }
+          $("#out").textContent = JSON.stringify(data, null, 2);
+        } catch (e) {
+          $("#out").textContent = `${errorPrefix}: ` + e.message;
+        } finally {
+          all.forEach((x) => (x.disabled = false));
+          await refresh();
+        }
+      }
+
+      document.querySelectorAll("button[data-s]").forEach((b) => {
+        b.addEventListener("click", () =>
+          runScenarioEndpoint("/api/run/" + b.dataset.s, "Đang chạy...", "Lỗi"),
+        );
+      });
+
+      $("#btnKb3Same").addEventListener("click", () =>
+        runScenarioEndpoint(
+          "/api/run/kb3-same",
+          "Đang chạy KB 3a (trùng key cùng nội dung)...",
+          "Lỗi chạy KB 3a",
+        ),
+      );
+
+      $("#btnKb3Conflict").addEventListener("click", () =>
+        runScenarioEndpoint(
+          "/api/run/kb3-conflict",
+          "Đang chạy KB 3b (trùng key đổi nội dung -> 409)...",
+          "Lỗi chạy KB 3b",
+        ),
+      );
+
+      $("#btnReset").addEventListener("click", async () => {
+        const all = scenarioButtons();
+        all.forEach((x) => (x.disabled = true));
+        $("#out").textContent =
+          "Đang đặt lại toàn bộ hệ thống về trạng thái ban đầu...";
+        currentSystems = { wms: "UP", tms: "UP", crm: "UP", payment: "UP" };
+        renderSystems();
+        Object.keys(statusCounts).forEach((k) => (statusCounts[k] = 0));
+        if (chart) {
+          chart.data.datasets[0].data = Object.values(statusCounts);
+          chart.update();
+        }
+        try {
+          const r = await fetch("/api/reset", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ fullReset: true, purgeDlq: true }),
+          });
+          const data = await r.json();
+          $("#out").textContent = JSON.stringify(data, null, 2);
+          $("#dlqOut").textContent = "Hàng đợi orders.dlq đã được làm sạch.";
+        } catch (e) {
+          $("#out").textContent = "Lỗi khi đặt lại hệ thống: " + e.message;
+        } finally {
+          all.forEach((x) => (x.disabled = false));
+          await refresh();
+        }
+      });
+
+      $("#btnDlq").addEventListener("click", async () => {
+        $("#dlqOut").textContent = "Đang tải...";
+        try {
+          const r = await fetch("/api/dlq");
+          $("#dlqOut").textContent = JSON.stringify(await r.json(), null, 2);
+        } catch (e) {
+          $("#dlqOut").textContent = "Lỗi: " + e.message;
+        }
+      });
+
+      $("#btnDlqReplay").addEventListener("click", async () => {
+        $("#btnDlqReplay").disabled = true;
+        $("#dlqOut").textContent = "Đang đẩy lại tin nhắn từ orders.dlq...";
+        try {
+          const r = await fetch("/api/dlq/replay", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+          });
+          $("#dlqOut").textContent = JSON.stringify(await r.json(), null, 2);
+          await refresh();
+        } catch (e) {
+          $("#dlqOut").textContent = "Lỗi replay DLQ: " + e.message;
+        } finally {
+          $("#btnDlqReplay").disabled = false;
+        }
+      });
+
+      const samples = [
+        '{"MA_SP":"SKU123","TEN_SP":"Ao thun co tron","SOLUONG":5,"GIABAN":150000,"NGAY_BAN":"15/09/2026"}',
+        '{"MA_SP":"SKU789","TEN_SP":"Giay sneaker trang","SOLUONG":"2","GIABAN":"1.250.000","NGAY_BAN":"15/09/2026"}',
+        '{"MaSP":"SKU321","So_Luong":1,"NGAY_BAN":"2026-09-15"}',
+        '{"item_code":"SKU456","qty":3,"price_vnd":890000,"sold_at":"2026-09-15T10:30:00+07:00"}',
+        "<GiaoDich><MaSP>SKU123</MaSP><SoLuong>4</SoLuong><GiaBan>150000</GiaBan></GiaoDich>",
+      ];
+      document.querySelectorAll(".sample-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          $("#aiInput").value = samples[Number(btn.dataset.sample)];
+        });
+      });
+
+      $("#btnAi").addEventListener("click", async () => {
+        $("#aiOut").textContent = "Đang gọi AI...";
+        let rawData = $("#aiInput").value.trim();
+        try {
+          rawData = JSON.parse(rawData);
+        } catch {}
+        try {
+          const r = await fetch("/api/ai/mapping", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ rawData }),
+          });
+          $("#aiOut").textContent = JSON.stringify(await r.json(), null, 2);
+        } catch (e) {
+          $("#aiOut").textContent = "Lỗi: " + e.message;
+        }
+      });
+
+      renderSystems();
+      refresh();
+      setInterval(refresh, 5000);
+    </script>
+  </body>
 </html>

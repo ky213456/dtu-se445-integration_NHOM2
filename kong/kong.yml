@@ -49,4 +49,4 @@ consumers:
   - username: ecommerce-web
     jwt_secrets:
       - key: ecommerce-web
-        secret: doi-thanh-chuoi-bi-mat-cua-nhom
+        secret: nhom2-SE445
