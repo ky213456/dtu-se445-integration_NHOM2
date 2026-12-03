@@ -123,9 +123,8 @@ async function waitForIntegrationReady(maxWaitMs = 15000) {
 async function fetchSku123Stock() {
   try {
     const { data } = await axios.get(
-      `${GATEWAY}/api/v1/products/SKU123/stock`,
+      `${INTEGRATION_URL}/api/v1/products/SKU123/stock`,
       {
-        headers: authHeaders(),
         timeout: 5000,
       },
     );
