@@ -63,6 +63,8 @@ services:
       PAYMENT_URL: http://mock-payment:3004
       HTTP_TIMEOUT_MS: 3000
       AI_TIMEOUT_MS: ${AI_TIMEOUT_MS:-60000}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
       OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}

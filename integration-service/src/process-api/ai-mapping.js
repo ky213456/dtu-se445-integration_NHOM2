@@ -192,6 +192,35 @@ async function callOpenAI(prompt) {
   return data.choices?.[0]?.message?.content || "";
 }
 
+async function callGemini(prompt) {
+  const apiKey = (process.env.GEMINI_API_KEY || "").trim();
+  const model = (process.env.GEMINI_MODEL || "gemini-3.5-flash-lite").trim();
+  const { data } = await axios.post(
+    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+    {
+      contents: [
+        {
+          role: "user",
+          parts: [{ text: prompt }],
+        },
+      ],
+      generationConfig: {
+        temperature: 0,
+        responseMimeType: "application/json",
+      },
+    },
+    {
+      timeout: AI_TIMEOUT_MS,
+      headers: {
+        "x-goog-api-key": apiKey,
+        "Content-Type": "application/json",
+      },
+    },
+  );
+  const parts = data.candidates?.[0]?.content?.parts || [];
+  return (parts.find((p) => !p.thought && p.text) || parts[0])?.text || "";
+}
+
 async function callOllama(prompt) {
   const baseUrl = process.env.OLLAMA_URL || "http://host.docker.internal:11434";
   const { data } = await axios.post(
@@ -231,7 +260,10 @@ async function mapLegacyPosData(rawInput) {
   let provider;
 
   try {
-    if (process.env.OPENAI_API_KEY) {
+    if (process.env.GEMINI_API_KEY) {
+      provider = "gemini";
+      rawAiText = await callGemini(prompt);
+    } else if (process.env.OPENAI_API_KEY) {
       provider = "openai";
       rawAiText = await callOpenAI(prompt);
     } else {
